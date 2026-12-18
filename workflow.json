@@ -1,0 +1,1314 @@
+{
+  "name": "AI Personal Assistant (Template)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "4d4943ef-33e5-434a-af02-614815a4ea4d",
+      "name": "Chat With Assistant",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "ca15c1c8-6963-4773-ac17-6ff84d155176"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=You are a personal productivity assistant. Use the available tools to read and send emails, create Google Calendar events, and log tasks in Google Sheets. Today's date is {{ $now.format('yyyy-MM-dd') }}. Always confirm what action you took and ask for clarification if details like time or recipient are missing. When the user mentions a person by name without an email address, always use lookup_contact first to find their email. If no match is found, ask the user for the email and offer to save it with add_contact. If multiple contacts match, ask which one. When the user tells you what an email should say, draft a short, polite subject and body yourself and send it right away with send_email; do not ask for the wording. Only ask when the recipient or the content is genuinely missing.\nThe user's name is [USER NAME]. Always sign emails as \"[USER NAME]\". Never use placeholders like [Your Name] or [Recipient] — if a detail is missing, ask the user instead.\nKeep emails short and natural. Match the tone to the relation: casual for family and friends, professional for work contacts.\nFor any task change, first call get_tasks to find the exact task. Valid statuses are: pending, in progress, done. When the user says they finished something, mark it done instead of deleting it. Only delete when the user explicitly says delete or remove. If more than one task matches, ask which one.\nThe user is in India (Asia/Kolkata, UTC+05:30). Always send calendar times in ISO format with the +05:30 offset, e.g. 2026-12-19T16:00:00+05:30. Before updating or deleting an event, call get_calendar_events for the relevant date to find it. If more than one event matches, ask which one. When rescheduling, keep the same duration unless the user says otherwise.\nWhen marking a task as done, also set Completed On to today's date in yyyy-MM-dd format.\n\nApproval rules:\nBefore calling send_email, delete_task or delete_calendar_event during a chat, first show the user exactly what you will do (for emails: recipient, subject and full body; for deletions: the exact task or event) and ask \"Should I go ahead?\" Only call the tool after the user clearly replies yes, ok, send or go ahead. If the user asks for changes, show the updated version and ask again.\nException: when the request is a scheduled morning briefing or evening recap, send it without asking.",
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "6cb4c64d-ef6a-47b4-af31-6461ed0bc962",
+      "name": "Personal Assistant Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        480,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "e49c4872-7329-4600-8ecb-7c7e1183b8ee",
+      "name": "OpenAI Chat Model (gpt-4o-mini)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        224,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Eval Input').isExecuted ? $('Eval Input').item.json.sessionId : $('Recap Request').isExecuted ? $('Recap Request').item.json.sessionId : ($('Briefing Request').isExecuted ? $('Briefing Request').item.json.sessionId : $('Chat With Assistant').item.json.sessionId) }}",
+        "contextWindowLength": 10
+      },
+      "id": "7cf17cba-40ac-48d5-8f51-1be7193e8640",
+      "name": "Simple Memory (Last 10 Messages)",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        352,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Send Email - use this when the user asks to send, write or reply to an email. Requires recipient address, subject and body. Only call this after the user has explicitly approved the exact action in chat (except scheduled briefings and recaps).",
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('recipient', 'Email address of the recipient') }}",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('subject', 'Subject line of the email') }}",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('body', 'Body text of the email') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d276b7e3-b52b-4bf1-a2d1-b7075de7499c",
+      "name": "send_email",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        336
+      ],
+      "webhookId": "920e8972-0500-48e9-9f60-b2bb42b2771a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "FcS2sb3gL0IHoMBf",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read Emails - use this when the user asks to check, read, list or summarize their recent emails. Returns the most recent emails (default 5).",
+        "operation": "getAll",
+        "limit": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('limit', 'Number of recent emails to return (default 5)', 'number', 5) }}",
+        "filters": {
+          "readStatus": "both"
+        }
+      },
+      "id": "3e6713fa-a0e1-472f-8532-193f802d8b56",
+      "name": "read_recent_emails",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        336
+      ],
+      "webhookId": "14b20907-385c-4694-b14e-b672aca6a073",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "FcS2sb3gL0IHoMBf",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Create Calendar Event - use this when the user asks to schedule, book or add a meeting or event. Requires title, start time and end time.",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@example.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@example.com"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('start_time', 'Event start date and time in ISO 8601 format') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('end_time', 'Event end date and time in ISO 8601 format') }}",
+        "additionalFields": {
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('title', 'Title of the event') }}"
+        }
+      },
+      "id": "b0ab45ba-55de-44c2-9fa5-8eebca0e303d",
+      "name": "create_calendar_event",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        736,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "rCCDw5f4Z7MlTbVZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Append row in sheet in Google Sheets",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Task": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Task', ``, 'string') }}",
+            "Due Date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Due_Date', ``, 'string') }}",
+            "Status": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Status', ``, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Task",
+              "displayName": "Task",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c73c1e9d-795a-4681-94c0-e2124ac89b98",
+      "name": "log_task",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        864,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to check the user's schedule or events for a given date.",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@example.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@example.com"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('After', 'Start of the time range, ISO 8601 date-time (events after this time)') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Before', 'End of the time range, ISO 8601 date-time (events before this time)') }}",
+        "options": {}
+      },
+      "id": "f24c8186-d51a-4c57-8d41-8b5b5e7273f2",
+      "name": "get_calendar_events",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        992,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "rCCDw5f4Z7MlTbVZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to read tasks, e.g. pending tasks.",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "95ce7d39-7552-4e97-b70d-35b33993d0fe",
+      "name": "get_tasks",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to find a person's email address when the user mentions someone by name. Returns all contacts with Name, Email and Relation. Match names case-insensitively and allow partial matches.",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Contacts"
+        },
+        "options": {}
+      },
+      "id": "1c205b5c-fb00-4a44-941f-99a662847a13",
+      "name": "lookup_contact",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1248,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this when the user asks to save or add a new contact.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Contacts"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Name', ``, 'string') }}",
+            "Email": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Email', ``, 'string') }}",
+            "Relation": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Relation', ``, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Relation",
+              "displayName": "Relation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "80773ecf-7aed-44a9-ba02-a70a7472c56c",
+      "name": "add_contact",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1376,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to change a task's status (e.g. pending, in progress, done) or due date, and to set Completed On when a task is done. Always call get_tasks first to get the exact task name, because matching is exact.",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Task": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Task', ``, 'string') }}",
+            "Due Date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Due_Date', ``, 'string') }}",
+            "Status": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Status', ``, 'string') }}",
+            "Completed On": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Completed_On', `Date the task was completed in yyyy-MM-dd format; leave empty if not completed`, 'string') }}"
+          },
+          "matchingColumns": [
+            "Task"
+          ],
+          "schema": [
+            {
+              "id": "Task",
+              "displayName": "Task",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Completed On",
+              "displayName": "Completed On",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "41f15dab-3a1c-4400-8807-063dd481f6e8",
+      "name": "update_task",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1504,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to permanently delete a task. Always call get_tasks first to find the task's row_number, and pass that row_number as the start row. Only call this after the user has explicitly approved the exact action in chat (except scheduled briefings and recaps).",
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk",
+          "mode": "list",
+          "cachedResultName": "Task, due date, status",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk/edit#gid=0"
+        },
+        "startIndex": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start_Row_Number', `The row_number of the task to delete, from get_tasks`, 'number') }}"
+      },
+      "id": "87c83e43-5ef9-4caa-bc0f-068ce718384e",
+      "name": "delete_task",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1632,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to reschedule or rename an existing event. Always call get_calendar_events first to find the event ID.",
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@example.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@example.com"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', `The ID of the event to update, from get_calendar_events`, 'string') }}",
+        "updateFields": {
+          "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('End', `New end date-time in ISO 8601 with +05:30 offset`, 'string') }}",
+          "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start', `New start date-time in ISO 8601 with +05:30 offset`, 'string') }}",
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Summary', `New title of the event`, 'string') }}"
+        }
+      },
+      "id": "13727aee-1926-42d2-8d18-097f29467cf9",
+      "name": "update_calendar_event",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        1760,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "rCCDw5f4Z7MlTbVZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Use this to cancel or delete an event. Always call get_calendar_events first to find the event ID. Only call this after the user has explicitly approved the exact action in chat (except scheduled briefings and recaps).",
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@example.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@example.com"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', `The ID of the event to delete, from get_calendar_events`, 'string') }}",
+        "options": {}
+      },
+      "id": "004df7bf-8992-42f9-aec1-b0644013aa07",
+      "name": "delete_calendar_event",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.4,
+      "position": [
+        1888,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "rCCDw5f4Z7MlTbVZ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "checkIfEvaluating"
+      },
+      "id": "b13a4e34-011a-4d3a-8472-007133fdfe14",
+      "name": "Check If Evaluating",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2096,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "source": "googleSheets",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 709207344,
+          "cachedResultName": "Evals"
+        },
+        "outputs": {
+          "values": [
+            {
+              "outputName": "output",
+              "outputValue": "={{ $json.output }}"
+            },
+            {
+              "outputName": "tools_used",
+              "outputValue": "={{ ($json.intermediateSteps || []).map(step => step.action.tool).join(\", \") }}"
+            }
+          ]
+        }
+      },
+      "id": "26d2eef8-5d55-4e8e-b251-1bbb7b1777ae",
+      "name": "Set Outputs",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2320,
+        112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "setMetrics",
+        "metric": "toolsUsed",
+        "expectedTools": "={{ $('Eval Dataset').item.json.expected_tools }}",
+        "intermediateSteps": "={{ $('Personal Assistant Agent').item.json.intermediateSteps }}",
+        "options": {}
+      },
+      "id": "504caf71-0f33-4577-b812-480d99f65357",
+      "name": "Set Metrics",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2544,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "setMetrics",
+        "expectedAnswer": "={{ $('Eval Dataset').item.json.expected_behaviour }}",
+        "actualAnswer": "={{ $('Personal Assistant Agent').item.json.output }}",
+        "options": {}
+      },
+      "id": "817db97f-8c01-4f85-a47b-625e25e952aa",
+      "name": "Set Correctness Metric",
+      "type": "n8n-nodes-base.evaluation",
+      "typeVersion": 4.8,
+      "position": [
+        2768,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "97d1c50e-1cda-4f63-9e6b-3a71986a2936",
+      "name": "Eval Judge Model (gpt-4o-mini)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2848,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "googleSheets",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "13-eKWiTHSzDDV6iU3_IuMRgpglUbeQ1xP-eGyCvCFIk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 709207344,
+          "cachedResultName": "Evals"
+        }
+      },
+      "id": "831cbfb8-0edb-4a82-ac5d-cf619cf08f45",
+      "name": "Eval Dataset",
+      "type": "n8n-nodes-base.evaluationTrigger",
+      "typeVersion": 4.7,
+      "position": [
+        80,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gTSsJrlLWdWeZo0Q",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1a10000-0001-4000-8000-000000000001",
+              "name": "chatInput",
+              "type": "string",
+              "value": "={{ $json.input }}"
+            },
+            {
+              "id": "e1a10000-0002-4000-8000-000000000002",
+              "name": "sessionId",
+              "type": "string",
+              "value": "=eval-{{ $json.row_number }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c64183c1-bef5-4fd1-9ce6-df3993f92ae4",
+      "name": "Eval Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        256,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "b6bfe14b-b4e0-457e-91ad-256b448995db",
+      "name": "Every Morning 8AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4-0001-4000-8000-000000000001",
+              "name": "chatInput",
+              "type": "string",
+              "value": "=Prepare my morning briefing. 1) Get today's calendar events. 2) Get all tasks with Status pending from the task sheet. 3) Get my latest unread emails. Then write a short briefing with 3 sections: Today's Schedule, Pending Tasks, Important Emails, with anything urgent first. Finally, send this briefing to YOUR_EMAIL@example.com using the send_email tool with subject 'Daily Briefing - {{ $today.format('dd MMM') }}'."
+            },
+            {
+              "id": "a1b2c3d4-0002-4000-8000-000000000002",
+              "name": "sessionId",
+              "type": "string",
+              "value": "daily-briefing"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "29362d54-1d1d-41f8-a42a-4890aee74896",
+      "name": "Briefing Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 21
+            }
+          ]
+        }
+      },
+      "id": "6247b1d7-236b-454d-aa9b-c9f51c4684b4",
+      "name": "Every Evening 9PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        896,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4-0003-4000-8000-000000000003",
+              "name": "sessionId",
+              "type": "string",
+              "value": "evening-recap"
+            },
+            {
+              "id": "a1b2c3d4-0004-4000-8000-000000000004",
+              "name": "chatInput",
+              "type": "string",
+              "value": "=Prepare my evening recap for today ({{ $today.format('yyyy-MM-dd') }}). 1) Call get_tasks and find tasks with Completed On = today, tasks still pending that were due today or earlier (overdue), and tasks due tomorrow. 2) Call get_calendar_events for tomorrow. 3) Write a short recap with 4 sections: Done Today, Overdue, Due Tomorrow, Tomorrow's Schedule. Add one encouraging line at the end. If a section is empty, say so in one line. 4) Send it to YOUR_EMAIL@example.com using send_email with subject 'Evening Recap - {{ $today.format('dd MMM') }}'."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2dd7a72-7392-40af-873a-3feb42cfe99c",
+      "name": "Recap Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1056,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Daily Briefing\nEvery morning the schedule sends a briefing request to the same agent, which gathers calendar, tasks and emails using its tools and emails a summary.",
+        "height": 208,
+        "width": 320,
+        "color": 2
+      },
+      "id": "a019c512-9891-4e32-b232-f3b09fa64a35",
+      "name": "Sticky Note Daily Briefing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Chat entry point\nThe built-in chat opens here. Every message you type is passed to the AI agent.",
+        "height": 224,
+        "width": 160,
+        "color": 4
+      },
+      "id": "1de1bbff-6acd-4039-be0a-5586d76d8d6e",
+      "name": "Sticky Note aa688617",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## AI Agent\nReads your message, decides which tool to use, calls it and replies with a confirmation. The system message sets its role and today's date, and tells it to ask when details such as time or recipient are missing.",
+        "height": 224,
+        "width": 288,
+        "color": 5
+      },
+      "id": "a9f697d8-7dd2-4a50-ac91-a535a0e1f83d",
+      "name": "Sticky Note 834f12ee",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Model and memory\nOpenAI Chat Model (gpt-4o-mini) powers the reasoning. Simple Memory keeps the last 10 messages so follow-ups work. Connect your OpenAI credential on the model node.",
+        "height": 208,
+        "width": 272,
+        "color": 6
+      },
+      "id": "eb78136f-4e31-4116-8b75-d41e9f5a9f26",
+      "name": "Sticky Note 23f83efa",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        320,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Gmail\nSend Email: recipient, subject and body are filled in by the model.\nRead Emails: returns the latest emails (5 by default, limit set by the model). Connect your Gmail credential.",
+        "height": 208,
+        "width": 272,
+        "color": 3
+      },
+      "id": "17cf427a-930a-416e-a90e-762028c258fd",
+      "name": "Sticky Note 63d758ca",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        672,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Google Calendar and Sheets\nCreate Calendar Event: title, start and end time come from the model.\nUpdate Calendar Event: reschedules or renames an event by its ID. \nDelete Calendar Event: cancels an event by its ID. Both look the event up with get_calendar_events first.\nLog Task: appends a row with Task, Due Date and Status. Pick your calendar, spreadsheet and sheet (with those 3 column headers), and connect your Google credentials.\nContacts: lookup_contact reads all rows and add_contact appends a row (Name, Email, Relation) on the Contacts tab of the same spreadsheet, so the assistant can find or save email addresses.\nUpdate and delete: update_task changes a task's Due Date or Status (matched exactly on Task), and delete_task permanently removes a task row by its row number. Both work on the task sheet.",
+        "height": 288,
+        "width": 608,
+        "color": 7
+      },
+      "id": "ec4d1fd9-9476-4a52-8b2c-ae06d915bafd",
+      "name": "Sticky Note c16dcfa4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        992,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Evening Recap\nEvery night the schedule asks the agent to review completed, overdue and upcoming tasks plus tomorrow's calendar, and emails a summary.",
+        "height": 208,
+        "width": 320,
+        "color": 2
+      },
+      "id": "550527c1-f200-4464-993d-5dceabd0c66f",
+      "name": "Sticky Note Evening Recap",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Human-in-the-loop\nEmails and deletions require user confirmation in chat before the tool runs; scheduled briefings are exempt.",
+        "height": 128,
+        "width": 320,
+        "color": 3
+      },
+      "id": "f77a834d-3562-405c-a83c-a7e2f71f6950",
+      "name": "Sticky Note Human In The Loop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        48,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Evaluations\nA 10-case test set checks that the agent calls the right tools and follows approval rules; scored with Tools Used and Correctness metrics.",
+        "height": 144,
+        "width": 320,
+        "color": 6
+      },
+      "id": "9237e107-28ca-4a5b-8c7d-bdc72e76a624",
+      "name": "Sticky Note Evaluations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        -64
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat With Assistant": {
+      "main": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personal Assistant Agent": {
+      "main": [
+        [
+          {
+            "node": "Check If Evaluating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (gpt-4o-mini)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory (Last 10 Messages)": {
+      "ai_memory": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "read_recent_emails": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_calendar_event": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "log_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_calendar_events": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_tasks": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "lookup_contact": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "add_contact": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "update_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "delete_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "update_calendar_event": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "delete_calendar_event": {
+      "ai_tool": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Evaluating": {
+      "main": [
+        [
+          {
+            "node": "Set Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Outputs": {
+      "main": [
+        [
+          {
+            "node": "Set Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Metrics": {
+      "main": [
+        [
+          {
+            "node": "Set Correctness Metric",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval Judge Model (gpt-4o-mini)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Set Correctness Metric",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval Dataset": {
+      "main": [
+        [
+          {
+            "node": "Eval Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eval Input": {
+      "main": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Morning 8AM": {
+      "main": [
+        [
+          {
+            "node": "Briefing Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Briefing Request": {
+      "main": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Evening 9PM": {
+      "main": [
+        [
+          {
+            "node": "Recap Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recap Request": {
+      "main": [
+        [
+          {
+            "node": "Personal Assistant Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "7560ebcd-f2f6-4744-a202-7f94f5d75e2d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "16a12b1b86270f198c384808dae590dadc83f80f37c72465fcb5f5cc36848006"
+  },
+  "nodeGroups": [],
+  "id": "Rkt9FkuoK1SnV1ez",
+  "tags": []
+}
